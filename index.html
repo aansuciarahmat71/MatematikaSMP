@@ -731,6 +731,14 @@ sup{line-height:0}
 .top nav.subnav a{flex:0 0 auto;padding:3px 10px;font-size:12.5px;white-space:nowrap}
 @media (min-width:700px){.top nav.subnav{-webkit-mask-image:none;mask-image:none;flex-wrap:wrap;overflow:visible;padding-right:0}}
 
+/* jawaban di kotak isian setelah selesai: hijau kalau benar, merah kalau waktu habis */
+.field.pok,.field.pbad{font-weight:800}
+.field.pok{color:var(--pos);border-color:var(--pos)}
+.field.pbad{color:var(--neg);border-color:var(--neg)}
+.field.pok:disabled,.field.pbad:disabled{opacity:1}
+.field.pok:disabled{-webkit-text-fill-color:var(--pos)}
+.field.pbad:disabled{-webkit-text-fill-color:var(--neg)}
+
 </style>
 <script>try{var __u=JSON.parse(localStorage.getItem('smp-ui'));document.documentElement.setAttribute('data-theme',(__u&&__u.theme)||'light')}catch(e){document.documentElement.setAttribute('data-theme','light')}</script>
 <header class="top"><div class="in">
@@ -2396,7 +2404,7 @@ if (typeof module !== 'undefined') Object.assign(module.exports, { sdPairs, sdDo
   /* ----- latihan acak (dipakai banyak bagian) ----- */
   function sdPractice(host, kind, show) {
     const DEF = { dasar: 10, n9: 10, kl0: 10, kl1: 10, kl4: 10, mahir: 15, kl2: 15, kl3: 15, d1: 15, d2: 20, kls: 20, d3: 30, d4: 40, p31: 20, p32: 30, p3s: 40, s1: 20, s2: 30, s3: 40, s4: 50, fa: 40, fs: 40, fm: 40, fd: 45, fz: 30, pwm: 40, pwd: 40, pwp: 40, pwr: 40, pwv: 30, q5: 30, q50: 45, stack: 30 };
-    let pr = sdProblem(kind), counted = false, st = 'ready', lim = DEF[kind] || 20, t0 = 0, tm = null, msg = '', armed = false;
+    let pr = sdProblem(kind), counted = false, st = 'ready', lim = DEF[kind] || 20, t0 = 0, tm = null, msg = '', armed = false, shown = null;
     autoWire(host);
     const fmt = (s) => s.toFixed(1).replace('.', ',');
     const bests = () => { if (!store.sd.best) store.sd.best = {}; return store.sd.best; };
@@ -2406,8 +2414,10 @@ if (typeof module !== 'undefined') Object.assign(module.exports, { sdPairs, sdDo
       sdChips(Array.from(new Set([5, 10, 20, 30, 60, lim])).sort((x, y) => x - y).map((x) => [x, x + ' detik']), lim, 'data-s') + '</div>';
     const ansForm = (off) => {
       const two = pr.rem !== undefined || pr.fr, l1 = pr.fr ? 'Pembilang' : 'Hasil', l2 = pr.fr ? 'Penyebut' : 'Sisa';
-      return '<form class="ansrow" id="pf" autocomplete="off"><input class="field" style="width:' + (two ? 100 : 150) + 'px" id="pi" type="text" inputmode="numeric" aria-label="' + (two ? l1 : 'Jawabanmu') + '"' + (two ? ' placeholder="' + l1 + '"' : '') + off + '>' +
-        (two ? '<input class="field" style="width:100px" id="pi2" type="text" inputmode="numeric" aria-label="' + l2 + '" placeholder="' + l2 + '"' + off + '>' : '') + '<button class="btn" type="submit"' + off + '>Periksa</button></form>';
+      /* setelah selesai: jawaban benar ditulis di kotak isian, merah kalau waktu habis dan hijau kalau dijawab benar */
+      const vv = shown ? (pr.fr ? [pr.ansN, pr.ansD] : pr.rem !== undefined ? [pr.ans, pr.rem] : [pr.ans]) : [], cl = shown === 'ok' ? ' pok' : shown === 'time' ? ' pbad' : '', va = (i) => (vv[i] !== undefined ? ' value="' + vv[i] + '"' : '');
+      return '<form class="ansrow" id="pf" autocomplete="off"><input class="field' + cl + '" style="width:' + (two ? 100 : 150) + 'px" id="pi"' + va(0) + ' type="text" inputmode="numeric" aria-label="' + (two ? l1 : 'Jawabanmu') + '"' + (two ? ' placeholder="' + l1 + '"' : '') + off + '>' +
+        (two ? '<input class="field' + cl + '" style="width:100px" id="pi2"' + va(1) + ' type="text" inputmode="numeric" aria-label="' + l2 + '" placeholder="' + l2 + '"' + off + '>' : '') + '<button class="btn" type="submit"' + off + '>Periksa</button></form>';
     };
     function prompt() {
       if (pr.html) return '<p class="qtext eq" style="font-size:24px">' + pr.html + ' = …</p>' + (pr.fr ? '<p class="muted" style="margin:6px 0 0;font-size:14px">Tulis hasil sebagai pembilang dan penyebut (kebalikan dari pangkat positifnya).</p>' : '');
@@ -2442,7 +2452,7 @@ if (typeof module !== 'undefined') Object.assign(module.exports, { sdPairs, sdDo
       const sh = q('#pshow'); if (sh) sh.addEventListener('click', () => { stop(); armed = false; if (pr.list) show(pr.list); else show(pr.a, pr.b, pr); });
       if (st === 'run') { q('#pf').addEventListener('submit', submit); q('#pi').focus(); tm = setInterval(tick, 100); }
     }
-    function begin() { counted = false; armed = false; msg = ''; st = 'run'; t0 = performance.now(); draw(); }
+    function begin() { counted = false; armed = false; shown = null; msg = ''; st = 'run'; t0 = performance.now(); draw(); }
     function tick() {
       if (!host.isConnected) { stop(); return; }
       const rem = lim - (performance.now() - t0) / 1000;
@@ -2489,8 +2499,8 @@ if (typeof module !== 'undefined') Object.assign(module.exports, { sdPairs, sdDo
         const B = bests(); let rec = '';
         if (!B[kind] || used < B[kind]) { B[kind] = used; rec = ' Rekor tercepat baru!'; save(); }
         msg = '<div class="fb ok"><strong class="t">Benar!</strong> Selesai dalam ' + fmt(used) + ' detik.' + rec + '</div>';
-      } else msg = '<div class="fb bad"><strong class="t">Waktu habis!</strong> Jawabannya: <b>' + supify(eqText()) + '</b></div>';
-      st = 'done'; armed = ok && autoOn(); draw();
+      } else msg = '<div class="fb bad"><strong class="t">Waktu habis!</strong></div>';
+      st = 'done'; shown = ok ? 'ok' : 'time'; armed = ok && autoOn(); draw();
       if (armed) autoStart(host, () => { if (st === 'done' && armed) { armed = false; pr = sdProblem(kind); begin(); } });
     }
     draw();
